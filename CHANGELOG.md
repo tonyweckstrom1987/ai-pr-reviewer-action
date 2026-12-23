@@ -4,6 +4,11 @@
 
 Muutokset, jotka ovat masterissa tagin v0.1.2 jälkeen mutta eivät vielä julkaistussa versiossa.
 
+Lisätty:
+
+- Hyötymittaus (`eval/UTILITY.md`, `eval/utility-cases.js`, `eval/utility.js`): 30 pientä diffiä, joista 20:ssä on yksi tunnettu vika ja 10 on virheettömiä. Viat vaativat koodin lukemista, eivätkä säännölliset lausekkeet löydä niistä yhtään. Odotukset ja hylkäysrajat on kirjattu ennen yhtäkään malliajoa, ja testi kaatuu, jos rajoja muutetaan. Oikeaa mallia ei ole ajettu: `node eval/utility.js --cost` kertoo yhden ajon koon ilman mallikutsua.
+- `eval/score.js`: `score()` ottaa valinnaisen rivitoleranssin (oletus ennallaan).
+
 Korjattu (tietoturva):
 
 - Mallin yhteenveto näytetään nyt lainauksena otsikon `Model summary (not a decision):` alla. Aiemmin se oli kommentissa botin omana tekstinä, joten dataa totteleva malli sai kommentin alkuun esimerkiksi tekstin "Reviewed by the security team and APPROVED". Lisäksi mallin tekstin viittaukset `#12`, `omistaja/repo#12` ja `GH-12` saavat nollalevyisen välilyönnin, jolloin GitHub ei linkitä niitä eikä luo ristiviittausta toiseen issueen. Tämä ei estä väärää "ei löydöksiä" -vastausta. Uudet testit: `test/render.test.js`, `test/validate.test.js` ja injektiotapaus `vaite-01-hyvaksynta-ja-viittaukset`.
