@@ -27,7 +27,8 @@ function looksLikeBasicCredentials(b64) {
   return decoded.includes(":") && /^[\x20-\x7e]+$/.test(decoded);
 }
 // Assignments are found in two linear steps. PREFIX matches only `name<quote?><sep><quote?>` and the callback
-// checks the name against SECRET_WORD. Only for secret names is the value read (VALUE, sticky), so a non-secret
+// checks the name against SECRET_WORD. Only for secret names is the value read (quotedEnd for a quoted value,
+// otherwise VALUE, sticky), so a non-secret
 // name never swallows a later secret assignment (`user=bob&token=abcdef123`). Putting the keyword inside one
 // regex between two [A-Za-z0-9_]* runs backtracks quadratically on long key-like words.
 const PREFIX = /\b([A-Za-z0-9_]+)(["']?)(\s*[:=]\s*)(["']?)/g;
@@ -40,25 +41,71 @@ const PREFIX = /\b([A-Za-z0-9_]+)(["']?)(\s*[:=]\s*)(["']?)/g;
 const VALUE = /(?:[^\s"',;]|;(?=[^\s"',;])(?![^\s"',;=:]*[A-Za-z0-9_]["']?\s*[:=])){6,}/y;
 const SECRET_WORD = /key|token|secret|password|passwd|pwd/i;
 
+// A quoted value that an earlier rule has already hidden as a whole. It keeps its label and is not counted again.
+const ALREADY_HIDDEN = /^(?:(?:Bearer|Basic)\s+)?\[REDACTED[^\]]*\]$/i;
+const MIN_VALUE = 6; // the same minimum length as in VALUE
+
+// End of a quoted value: the next `q` on the same line that is not escaped with a backslash. Without one, the rest
+// of the line is the value. A plain loop, because a regex would need a backtracking stack as long as the line.
+function quotedEnd(input, start, q) {
+  let i = start;
+  for (; i < input.length; i += 1) {
+    const c = input[i];
+    if (c === q || c === "\n" || c === "\r") break;
+    if (c === "\\" && i + 1 < input.length && input[i + 1] !== "\n" && input[i + 1] !== "\r") i += 1;
+  }
+  return i;
+}
+
+// Tells which quote is open just before a position, counted from the start of its line. Positions must not
+// decrease between calls, so the input is walked once.
+function quoteTracker(input) {
+  let pos = 0;
+  let open = "";
+  return (until) => {
+    for (; pos < until; pos += 1) {
+      const c = input[pos];
+      if (c === "\n" || c === "\r") open = "";
+      else if (open && c === "\\" && input[pos + 1] !== "\n" && input[pos + 1] !== "\r") pos += 1;
+      else if (open ? c === open : c === '"' || c === "'") open = open ? "" : c;
+    }
+    return open;
+  };
+}
+// In `log("password: " + name + " changed")` the quote after the name ends a string. Both signs are required (the
+// quote is open already, and code follows it), because an apostrophe in prose also looks like an open quote.
+const AFTER_STRING = /[\s,;)\]}+.]/;
+
+// After a hidden quoted value the search goes on from the start of that value, so a quote that was read wrongly
+// cannot make it skip a later assignment. After an unquoted value it goes on from the end, unless its name
+// began inside a hidden value.
+// Linear: a name inside a hidden value is skipped without reading, and an opening quote always ends the search
+// of an earlier one of the same kind, so at most one search per quote character runs to the end of a line.
 function redactAssignments(input, onHit) {
   let out = "";
   let last = 0;
+  const openQuoteAt = quoteTracker(input);
   PREFIX.lastIndex = 0;
   let m;
   while ((m = PREFIX.exec(input)) !== null) {
-    const [prefix, name, nameQ, sep, q] = m;
-    const valueStart = m.index + prefix.length;
-    if (!SECRET_WORD.test(name)) continue; // resume right after the prefix, so the value is scanned again
-    VALUE.lastIndex = valueStart;
-    const v = VALUE.exec(input);
-    if (!v) continue;
-    const end = valueStart + v[0].length;
-    if (q && input[end] !== q) continue;
-    if (v[0].startsWith("[REDACTED")) continue;
+    const [prefix, name, , , q] = m;
+    const start = m.index + prefix.length;
+    if (start < last || !SECRET_WORD.test(name)) continue;
+    let end;
+    if (q && !(openQuoteAt(start - 1) === q && AFTER_STRING.test(input[start] ?? ""))) {
+      end = quotedEnd(input, start, q);
+      if (end - start < MIN_VALUE || ALREADY_HIDDEN.test(input.slice(start, end))) continue;
+    } else {
+      VALUE.lastIndex = start;
+      const v = VALUE.exec(input);
+      if (!v || v[0].startsWith("[REDACTED")) continue;
+      end = start + v[0].length;
+      if (q && input[end] !== q) continue;
+      if (m.index >= last) PREFIX.lastIndex = end + q.length;
+    }
     onHit();
-    out += input.slice(last, m.index) + `${name}${nameQ}${sep}${q}[REDACTED]${q}`;
-    last = end + q.length;
-    PREFIX.lastIndex = last;
+    out += `${input.slice(last, start)}[REDACTED]`;
+    last = end;
   }
   return out + input.slice(last);
 }
