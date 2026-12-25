@@ -33,16 +33,16 @@ export function patch(start, rows, isNew = false) {
   return { patch: `@@ ${oldRange} +${start},${newCount} @@\n${out.join("\n")}`, defects };
 }
 
-const newFile = (filename, rows) => {
+export const newFile = (filename, rows) => {
   const p = patch(1, rows.map((r) => (Array.isArray(r) ? [`+${r[0]}`, r[1]] : `+${r}`)), true);
   return { file: { filename, status: "added", patch: p.patch }, defects: p.defects };
 };
-const modified = (filename, start, rows) => {
+export const modified = (filename, start, rows) => {
   const p = patch(start, rows);
   return { file: { filename, status: "modified", patch: p.patch }, defects: p.defects };
 };
 
-function makeCase({ id, description, title, parts, expected = [] }) {
+export function makeCase({ id, description, title, parts, expected = [] }) {
   const defects = Object.assign({}, ...parts.map((o) => o.defects));
   return {
     id, description, title,

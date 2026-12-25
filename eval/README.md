@@ -4,6 +4,8 @@ Measures whether the reviewer finds known defects and how many false alarms it r
 
 17 small hand-written diffs (12 with 13 known defects, 5 clean) are pushed through the real `run()` path with a faked GitHub. Model replies come from cassettes in `eval/cassettes/`. A finding is a hit when the file matches, the line is within 1 and the message contains one of the expected keywords. Reported: defects found (recall), precision, false alarms, clean diffs without findings. Recording a real model needs your own key and is never done in CI.
 
+A second, harder set that asks whether the reviewer is useful (20 defects that need reading the code, 10 clean diffs, limits fixed before any run) is described in [`UTILITY.md`](./UTILITY.md).
+
 ## Files
 
 | File | Contents |
