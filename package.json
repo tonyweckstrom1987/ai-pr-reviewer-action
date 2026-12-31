@@ -1,6 +1,6 @@
 {
   "name": "ai-pr-reviewer-action",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "description": "GitHub Action: AI pull request review with a hard token ceiling, an explicit 'unknown' answer and no checkout or execution of PR code.",
   "license": "MIT",

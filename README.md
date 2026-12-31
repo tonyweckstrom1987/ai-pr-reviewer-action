@@ -57,7 +57,7 @@ jobs:
   review:
     runs-on: ubuntu-latest
     steps:
-      - uses: tonyweckstrom1987/ai-pr-reviewer-action@v0.1.2
+      - uses: tonyweckstrom1987/ai-pr-reviewer-action@v0.2.0
         with:
           api-key: ${{ secrets.LLM_API_KEY }}
           base-url: https://openrouter.ai/api/v1
@@ -120,14 +120,12 @@ Do not grant more (for example `write-all`). Use the `pull_request` event: the A
 
 ## Versioning and pinning
 
-Releases follow semantic versioning and are tagged `vX.Y.Z` (see [`CHANGELOG.md`](CHANGELOG.md)). Before 1.0.0, a minor version may change inputs. The examples use the exact release tag (`@v0.1.2`).
-
-**This README describes `master`, which is ahead of `v0.1.2`.** Not in the release yet: the `context-lines` input, the quoted model summary, the wider secret redaction (for example Stripe and Google keys) and the other changes under "Julkaisematon" (unreleased) in [`CHANGELOG.md`](CHANGELOG.md).
+Releases follow semantic versioning and are tagged `vX.Y.Z` (see [`CHANGELOG.md`](CHANGELOG.md)). Before 1.0.0, a minor version may change inputs. The examples use the exact release tag (`@v0.2.0`).
 
 A tag can be moved. If your threat model needs it, pin the full 40-character commit SHA of a release instead and keep the version in a comment, so Dependabot can still update it:
 
 ```yaml
-- uses: tonyweckstrom1987/ai-pr-reviewer-action@<full-commit-sha> # v0.1.2
+- uses: tonyweckstrom1987/ai-pr-reviewer-action@<full-commit-sha> # v0.2.0
   with:
     api-key: ${{ secrets.LLM_API_KEY }}
     base-url: https://openrouter.ai/api/v1

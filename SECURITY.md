@@ -10,7 +10,7 @@ This is a one-person project. There is no response-time guarantee, but reports a
 
 ## Supported versions
 
-Only the latest released version receives fixes. At the time of writing this is `v0.1.2` (see `package.json` and `CHANGELOG.md`). Older `0.1.x` tags are not patched; upgrade instead.
+Only the latest released version receives fixes. At the time of writing this is `v0.2.0` (see `package.json` and `CHANGELOG.md`). Older `0.1.x` tags are not patched; upgrade instead.
 
 ## What the Action does with your data
 
@@ -50,7 +50,7 @@ These are things the Action does **not** protect against. They are listed so tha
 - **The PR title and file names are not redacted.** They are normalized and defanged (`src/prompt.js: buildUserMessage`), but `redact()` runs only on the diff text and the optional context lines (`src/index.js: run`). A secret placed in a title or a path would be sent to the provider.
 - **Diffs leave your infrastructure.** All reviewed diff text goes to the `base-url` endpoint. The Action cannot control how the provider stores or uses it.
 - **Anyone who can change the workflow can read the key.** For a pull request from the same repository, the workflow file in the PR branch is the one that runs, with secrets available. A collaborator with write access can edit it to print or send `LLM_API_KEY`. Limit who can push branches, and use an API key with a spending limit.
-- **The Action is referenced by tag.** The example uses `@v0.1.2`. A tag can be moved. If your threat model needs it, pin the Action to a full commit SHA.
+- **The Action is referenced by tag.** The example uses `@v0.2.0`. A tag can be moved. If your threat model needs it, pin the Action to a full commit SHA.
 - **The run marker is trusted from `github-actions[bot]`.** `listBotComments` reads only comments by that account. Another workflow in the same repository that comments with the default `GITHUB_TOKEN` writes as the same account, so it could plant or change the marker (`src/github.js: OWN_BOT_LOGIN`, `src/render.js: parseMarker`). If you set `github-token` to another token (a personal access token or a GitHub App token), its comments have a different author: the Action then never finds its own marker, so `max-runs-per-pr` and the same-commit skip do not work and every run posts a new comment.
 - **Run counting is not atomic.** The run counter is read, then written. Two overlapping runs could both pass the limit by one. The example's `concurrency` setting reduces this.
 - **Dependabot and some bot-created pull requests have no secrets.** GitHub gives them a separate secret store, so the Action skips them. That is safe but may look like a failure.

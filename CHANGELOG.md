@@ -1,44 +1,54 @@
 # Muutosloki
 
-## Julkaisematon
+## 0.2.0 (31.12.2026)
 
-Muutokset, jotka ovat masterissa tagin v0.1.2 jälkeen mutta eivät vielä julkaistussa versiossa.
+Sisältää kaikki muutokset tagin v0.1.2 jälkeen. Yhtään syötettä ei ole poistettu tai nimetty uudelleen, eikä yhdenkään vanhan syötteen oletusarvo ole muuttunut.
 
-Korjattu (tietoturva):
+Huomaa päivittäessä:
 
-- Redaktio peittää nyt myös URL-osoitteiden salasanat, Stripen ja Googlen avaimet sekä `Basic`-tunnukset (f0d471d).
-- Ajomerkki (`runs`/`sha`) hyväksytään vain Actionin oman bottitilin `github-actions[bot]` kommentista (97e844c, #38).
-- Mallin yhteenveto näytetään nyt lainauksena otsikon `Model summary (not a decision):` alla. Aiemmin se oli kommentissa botin omana tekstinä, joten dataa totteleva malli sai kommentin alkuun esimerkiksi tekstin "Reviewed by the security team and APPROVED". Lisäksi mallin tekstin viittaukset `#12`, `omistaja/repo#12` ja `GH-12` saavat nollalevyisen välilyönnin, jolloin GitHub ei linkitä niitä eikä luo ristiviittausta toiseen issueen. Tämä ei estä väärää "ei löydöksiä" -vastausta. Uudet testit: `test/render.test.js`, `test/validate.test.js` ja injektiotapaus `vaite-01-hyvaksynta-ja-viittaukset`.
-- Syötekatto (`max-input-tokens`) lasketaan nyt tekstistä, joka oikeasti lähetetään: redaktion ja normalisoinnin jälkeen. Aiemmin katto laskettiin raa'asta patchista, ja NFKC-normalisointi saattoi pidentää tekstiä sen jälkeen (esimerkiksi merkki U+FDFA laajenee 18 merkiksi). Katolla 20 000 tokenia (60 000 merkkiä) lähti 902 505 merkkiä ja kovalla katolla 100 000 noin 5 000 000 merkkiä. Myös tiedostonimet ja `context-lines`-rivit lasketaan lähetettävässä muodossa. Tiedosto, joka ei normalisoituna mahdu, listataan kohdassa "Not reviewed". Uudet testit: `test/budget-sent-text.test.js`.
-- PR:n otsikko siirrettiin `<data>`-lohkon sisään rivin `PR TITLE:` alle. Aiemmin otsikko lähetettiin lohkon ulkopuolella, vaikka sen kirjoittaa PR:n tekijä. Nyt se normalisoidaan ja puhdistetaan (defang) kuten diff, ja järjestelmäkehote kertoo, että myös otsikkorivi on epäluotettavaa tekstiä. Uusi testi varmistaa, että otsikkoon upotettu `</data>` ei sulje lohkoa (234d9c0).
-- Virheellinen `base-url` (http-osoite, jäsentymätön osoite tai osoite, jossa on tunnus ja salasana) hylätään nyt ennen ajokerran varausta. Aiemmin tarkistus tehtiin vasta varauksen jälkeen, joten virheellinen osoite saattoi jättää varauskommentin ja kuluttaa ajokerran. Uusi testi varmistaa, ettei kommenttia, mallikutsua eikä GitHub-kirjoitusta synny (3548b42).
-- Redaktion `Bearer`-sääntö tunnistaa nyt tunnuksen kirjainkoosta riippumatta (`Bearer`, `bearer`, `BEARER`). Aiemmin vain isolla alkukirjaimella kirjoitettu `Bearer` peittyi, vaikka HTTP:n Authorization-skeema on kirjainkoosta riippumaton (1f579df, #33).
-- Redaktion sijoitusten tunnistus (`nimi=arvo`) ei enää peruuta neliöllisesti pitkillä avainnimen kaltaisilla sanoilla: se toimii kahdessa lineaarisessa vaiheessa, ja arvo luetaan vain, jos nimessä on salaisuussana. Ei-salainen nimi ei myöskään nielaise perässä tulevaa salaista sijoitusta (`user=bob&token=abcdef123`). Uudet testit kattavat pitkät sanat, ketjutetut sijoitukset ja arvot, joissa on `&` tai `=` (fc6a08d, #37).
-- Kommenttiin kirjoitettavista tiedostonimistä poistetaan rivinvaihdot ja muut ohjausmerkit. Git sallii rivinvaihdon tiedostonimessä, ja aiemmin sellainen nimi ("Not reviewed" -listassa tai löydöksessä) sulki koodimerkinnän ja lisäsi botin kommenttiin omaa Markdownia: otsikoita, linkkejä, kuvia ja @-mainintoja. Tämä ohitti mallin tekstille tehdyn puhdistuksen, eikä siihen tarvittu mallia lainkaan. Uudet testit: `test/render-file-names.test.js`.
-- Mallin vastaus luetaan nyt paloina, ja luku katkaistaan heti, kun 200 000 tavun raja ylittyy. Aiemmin koko vastaus luettiin muistiin ennen kokotarkistusta. Virhekoodin perään lokiin tulee lyhyt kiinteä selitys (esim. `llm_http_401`: tarkista `api-key`), ja epäonnistunut ajo kertoo lokissa, että se kulutti ajokerran ja montako on jäljellä. Ajorajan toiminta ei muuttunut. Uudet testit: `test/llm-stream-limit.test.js`, `test/main-errors.test.js`.
+- Jos `github-token` on GitHub App -tunnus, Action ei enää tunnista omaa aiempaa kommenttiaan: ajomerkki hyväksytään vain tililtä `github-actions[bot]`. Silloin `max-runs-per-pr` ja saman commitin ohitus eivät toimi, ja jokainen ajo kirjoittaa uuden kommentin. Oletustunnus `${{ github.token }}` toimii kuten ennenkin.
+- Syötekatto lasketaan lähetettävästä tekstistä. Tiedosto, jonka teksti pitenee normalisoinnissa, voi siksi jäädä kohtaan "Not reviewed", vaikka se aiemmin mahtui.
+- Mallin yhteenveto näkyy kommentissa lainauksena otsikon `Model summary (not a decision):` alla.
+- Redaktio peittää enemmän tekstiä. Myös tavallinen teksti peittyy, jos sen nimi muistuttaa salaisuutta (esimerkiksi `password: "Enter your password"`), eikä malli silloin näe sitä.
+
+Korjattu, salaisuuksien peitto (paras yritys, ei takuu):
+
+- URL-osoitteiden salasanat, Stripen ja Googlen avaimet sekä `Basic`-tunnukset peitetään (#53).
+- Lainausmerkeissä oleva arvo peitetään kokonaan, vaikka siinä on välilyöntejä, pilkkuja tai puolipisteitä. Jos lainaus jää auki, rivin loppu peitetään (#62).
+- Peitto kattaa myös etuliitteelliset ja kolminkertaiset lainaukset (`b"..."`, `"""..."""`; monirivisestä arvosta vain ensimmäisen rivin), merkkijonon sisällä olevan JSONin sekä salaisuudet, jotka näkymätön tai leveä merkki katkaisi (#63).
+- Arvo peitetään myös `;`-merkin jälkeen (`token=abcdef;ghijkl`) (#40).
+- `Bearer`-tunnus tunnistetaan kirjainkoosta riippumatta (#33).
+- Sijoitusten tunnistus (`nimi=arvo`) ei enää hidastu neliöllisesti pitkillä sanoilla (#37).
+
+Korjattu, muu tietoturva ja kulukatto:
+
+- PR:n otsikko lähetetään `<data>`-lohkon sisällä, ja järjestelmäkehote kertoo senkin olevan epäluotettavaa tekstiä. Aiemmin se oli lohkon ulkopuolella, vaikka sen kirjoittaa PR:n tekijä. Salaisuuksia ei edelleenkään peitetä otsikosta (#36).
+- Ajomerkki (`runs`/`sha`) hyväksytään vain tilin `github-actions[bot]` kommentista. Aiemmin mikä tahansa bottitili kelpasi (#38).
+- Syötekatto (`max-input-tokens`) lasketaan tekstistä, joka oikeasti lähetetään. Aiemmin Unicode-normalisointi saattoi pidentää tekstiä katon laskemisen jälkeen: 20 000 tokenin katolla (60 000 merkkiä) lähti eräässä testissä noin 900 000 merkkiä (#51).
+- Tiedostonimen rivinvaihdot ja ohjausmerkit poistetaan kommentista. Aiemmin sellainen nimi pystyi lisäämään botin kommenttiin otsikoita, linkkejä, kuvia ja @-mainintoja (#52).
+- Mallin yhteenveto merkitään lainaukseksi, ja mallin tekstin viittaukset `#12`, `omistaja/repo#12` ja `GH-12` katkaistaan, jotta GitHub ei linkitä niitä. Tämä ei estä väärää "ei löydöksiä" -vastausta (#54).
+- Mallin vastaus luetaan paloina, ja luku katkaistaan heti 200 000 tavun rajalla. Aiemmin koko vastaus luettiin ensin muistiin (#59).
+- Virheellinen `base-url` hylätään ennen ajokerran varausta, joten se ei enää jätä varauskommenttia eikä kuluta ajokertaa (#35).
 
 Lisätty:
 
-- Uusi valinnainen syöte `context-lines` (oletus 0 = pois, enintään 20). Kun arvo on suurempi kuin 0, jokaisen muutoslohkon ympärille liitetään enintään näin monta muuttumatonta riviä molemmin puolin. Rivit luetaan head-commitista contents-rajapinnalla (vain GET, enintään 20 tiedostoa ajoa kohden) ja merkitään kehotteessa kontekstiksi. Tausta: tarkastaja näki pelkän patchin ja saattoi hylätä koodin sillä perusteella, että funktio näytti katkeavan.
-- Kontekstirivit lasketaan `max-input-tokens`-katon sisään ja siivotaan (`redact`) kuten diff. Jos ne eivät mahdu, luku epäonnistuu tai tiedoston sisältö ei vastaa patchia, tiedosto tarkistetaan pelkällä patchilla. Lokiin kirjataan vain virheen tyyppi ja HTTP-tila.
-- Oletus 0 ei muuta kehotetta eikä pyyntöjä lainkaan. Järjestelmäkehotteeseen lisätään kontekstia koskeva huomautus vain, jos jokin tiedosto sai kontekstia.
-- Rajat: `limits.js`:n olemassa olevia arvoja ei muutettu. Uudet vakiot: `MAX_CONTEXT_LINES` (20), `MAX_CONTEXT_FILES` (20), `MAX_CONTEXT_LINE_CHARS` (400).
-- README-tiedostoissa on nyt erillinen varoitus: `context-lines` yli 0 lähettää mallin tarjoajalle myös muuttumatonta koodia, ja salaisuuksien siivous on vain paras yritys. Uusi testi varmistaa, että oletus 0 ei lue repon tiedostoja eikä lähetä yhtään patchin ulkopuolista riviä.
+- Syöte `context-lines` (oletus 0 = pois, enintään 20): liittää jokaisen muutoslohkon molemmin puolin muuttumattomia rivejä. Rivit luetaan head-commitista (oikeus `contents: read`, enintään 20 tiedostoa ajoa kohden), siivotaan kuten diff ja lasketaan `max-input-tokens`-katon sisään. Jos rivit eivät mahdu tai luku epäonnistuu, tiedosto tarkistetaan pelkällä patchilla. Arvo yli 0 lähettää mallin tarjoajalle myös muuttumatonta koodia (#31).
+- Loki selittää virhekoodin lyhyesti (esimerkiksi `llm_http_401`: tarkista `api-key`). Epäonnistunut ajo kertoo, että se kulutti ajokerran ja montako on jäljellä (#59).
+- `npm run example` näyttää valmiin kommentin keinomallilla ilman avainta, PR:ää tai verkkoa (#56).
+- Laatumittari `eval/`: 17 itse kirjoitettua diffiä, joissa on 13 tunnettua vikaa (5 diffiä on puhtaita), ja mekaaninen pisteytys. Yhtään kielimallia ei ole vielä mitattu sillä: tallennetut vastaukset ovat kahdelta keinomallilta (#42).
+- Injektiosarjan tulokset kahdella keinomallilla tiedostossa `injektio/RESULTS.md`. Ne eivät kerro oikeiden mallien käytöksestä (#29).
 
-Muuta:
+Dokumentaatio:
 
-- Uusi laatumittari `eval/`: 17 itse kirjoitettua diffiä (13 tunnettua vikaa, 5 puhdasta diffiä), mekaaninen pisteytys ja tallennetut mallivastaukset (kasetit kansiossa `eval/cassettes/`), joten CI ei tee mallikutsuja. Tiedostot, tunnisteet ja tulosteet ovat englanniksi (`eval/run.js`, `eval/score.js`, `eval/cases.js`, `eval/stub-models.js`). README:hen lisättiin osio Laatu. Kielimallia ei ole vielä mitattu: kasetit ovat kahdelta keinomallilta. Testejä on nyt 209, joista 208 menee läpi ja 1 on todo-tilassa (33d1c3e, #42).
-- README on nyt englanniksi, ja suomenkielinen versio on tiedostossa `README.fi.md`. Kielivaihtolinkki on README:n alussa, ja testi 118 lukee Asetukset-taulukon molemmista tiedostoista ja tarkistaa versioviitteet myös `README.fi.md`:stä (a501ec0).
-- Uudet rajatapaustestit `redact`-, `render`- ja `parseMarker`-toiminnoille (`test/edges.test.js`). Kaksi niistä on merkitty todo-tilaan tunnetuiksi aukoiksi: `;`-merkin jälkeinen osa arvosta ei peity, eikä pienellä kirjoitettu `bearer <token>` peity (jälkimmäinen korjattiin myöhemmin, ks. Korjattu). README:n testimäärä on 179 (aiemmin 130) (00a3466, #32).
-- Offline-injektiosarjan tulokset lisättiin tiedostoon `injektio/RESULTS.md`, ja README viittaa niihin. Tulokset ovat kahdelta tekaistulta mallilta (koodia, ei kielimalleja), joten ne eivät kerro oikeiden mallien käytöksestä (1ecdf82).
-- README:n kilpailijavertailun PR-Agent-linkki osoittaa uuteen osoitteeseen `The-PR-Agent/pr-agent` sekä englannin- että suomenkielisessä README:ssä (0933f2c).
-- Kontekstirivin katkaisu 400 merkkiin pudottaa myös katkaisukohdassa kesken jääneen sanan, jotta katkennut salaisuus ei lähde mallille lukukelpoisena alkuna (`redact()` ei tunnista liian lyhyttä pätkää). Testi lisätty (`test/context.test.js`).
+- README on englanniksi, ja suomenkielinen versio on tiedostossa `README.fi.md` (#25).
+- Uusi `SECURITY.md`: haavoittuvuuden ilmoittaminen, uhkamalli ja tunnetut rajoitukset (#34). Väitteet tarkistettiin koodia vasten, ja `action.yml`:n kuvaus kertoo nyt, että PR:n diff lähetetään valitulle mallille (#55).
+- README:n uudet osiot: oikeudet ja versiointi sekä julkaisuohje `RELEASING.md` (#43), esimerkkikommentti (#64), toimintakaavio ja moduulitaulukko (#65) sekä tarkennus siihen, mitä on mitattu (#66). PR-Agent-linkki päivitettiin (#30). README:t ja tämä muutosloki pidettiin ajan tasalla (#39, #41, #44, #46).
 
-- Uusi `SECURITY.md`: tietoturvailmoitusten tekotapa (GitHubin yksityinen ilmoitus), tuetut versiot, uhkamalli taulukkona (suojaus ja lähdekoodin kohta) sekä tunnetut rajoitukset. Molemmat README-tiedostot viittaavat siihen (65892f2, #34).
-- README-tiedostot vastaavat nyt yhdistettyjä muutoksia: Bearer-säännön kirjainkoko, lineaarinen sijoitusten tunnistus, viittaus `SECURITY.md`:hen ja `;`-merkin jälkeisen osan tunnettu aukko Rajoitukset-osiossa (0d4f0e3, #41).
-- Marketplace-valmius, osa 2: README-tiedostoihin uudet osiot Permissions/Oikeudet (tarvittavat oikeudet perusteluineen) ja Versioning and pinning/Versiointi ja kiinnitys (semver-tagit, SHA-kiinnitys, tuleva liikkuva `v1`-päätagi). Uusi `RELEASING.md` kertoo julkaisun tarkistuslistan ja Marketplace-julkaisun vaiheet. Kolme uutta testiä tarkistavat, ettei brändäyksen kuvake ole GitHubin poistamien Feather-kuvakkeiden joukossa, että README-tiedostojen oikeustaulukot vastaavat esimerkkiä ja että `SECURITY.md` nimeää `package.json`in version tuetuksi (a1cecc2, #43).
+Testit ja CI:
 
-Testejä on 247 (tilanne 22.12.2026), joista 246 menee läpi ja 1 on todo-tilassa.
+- CI vaatii `src/`-kansion testikattavuudeksi vähintään 98 % riveistä, 95 % funktioista ja 90 % haaroista (#67).
+- Lisää testejä rajatapauksille, GitHub- ja mallikutsuille, `eval`-komennolle ja dokumenttien väitteille (#32, #45, #48, #49, #50, #55, #61, #65).
+- Dependabot ajetaan maanantaiaamuisin (#47).
 
 ## 0.1.2 (6.11.2026)
 

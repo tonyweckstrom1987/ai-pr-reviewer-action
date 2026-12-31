@@ -57,7 +57,7 @@ jobs:
   review:
     runs-on: ubuntu-latest
     steps:
-      - uses: tonyweckstrom1987/ai-pr-reviewer-action@v0.1.2
+      - uses: tonyweckstrom1987/ai-pr-reviewer-action@v0.2.0
         with:
           api-key: ${{ secrets.LLM_API_KEY }}
           base-url: https://openrouter.ai/api/v1
@@ -120,14 +120,12 @@ Actionia käyttävä työnkulku tarvitsee täsmälleen nämä oikeudet:
 
 ## Versiointi ja kiinnitys
 
-Julkaisut noudattavat semanttista versiointia, ja niiden tagit ovat muotoa `vX.Y.Z` (katso [`CHANGELOG.md`](CHANGELOG.md)). Ennen versiota 1.0.0 alaversio voi muuttaa syötteitä. Esimerkit käyttävät tarkkaa julkaisutagia (`@v0.1.2`).
-
-**Tämä README kuvaa `master`-haaraa, joka on edellä versiota `v0.1.2`.** Julkaisusta puuttuvat vielä asetus `context-lines`, mallin yhteenvedon näyttäminen lainauksena, laajempi salaisuuksien siivous (esimerkiksi Stripen ja Googlen avaimet) ja muut tiedoston [`CHANGELOG.md`](CHANGELOG.md) kohdassa "Julkaisematon" luetellut muutokset.
+Julkaisut noudattavat semanttista versiointia, ja niiden tagit ovat muotoa `vX.Y.Z` (katso [`CHANGELOG.md`](CHANGELOG.md)). Ennen versiota 1.0.0 alaversio voi muuttaa syötteitä. Esimerkit käyttävät tarkkaa julkaisutagia (`@v0.2.0`).
 
 Tagia voi siirtää. Jos uhkamallisi vaatii, kiinnitä sen sijaan julkaisun koko 40-merkkinen commit-SHA ja jätä versio kommenttiin, jotta Dependabot voi yhä päivittää sen:
 
 ```yaml
-- uses: tonyweckstrom1987/ai-pr-reviewer-action@<koko-commit-sha> # v0.1.2
+- uses: tonyweckstrom1987/ai-pr-reviewer-action@<koko-commit-sha> # v0.2.0
   with:
     api-key: ${{ secrets.LLM_API_KEY }}
     base-url: https://openrouter.ai/api/v1
