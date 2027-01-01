@@ -3,7 +3,6 @@ import { normalize, sentText } from "./prompt.js";
 // Remove secret-looking strings from diff text BEFORE it leaves the runner. Best effort, not a guarantee:
 // regexes miss formats. It is a second line of defence; the first is that the Action never checks out PR code.
 const RULES = [
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED private key]"],
   [/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b/g, "[REDACTED github token]"],
   [/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, "[REDACTED github token]"],
   [/\bsk-[A-Za-z0-9_-]{20,}\b/g, "[REDACTED api key]"],
@@ -138,10 +137,159 @@ function redactAssignments(input, onHit) {
   return out + input.slice(last);
 }
 
+// Private keys are found without a regex over the whole block, because a diff often shows only one end of a key.
+// The text is split into pieces at line breaks (real or written as `\n`) and at the BEGIN and END markers.
+const KEY_LABEL = "[REDACTED private key]";
+const KEY_SPLIT =
+  /(-----BEGIN [A-Z ]*PRIVATE KEY-----)|(-----END [A-Z ]*PRIVATE KEY-----)|(?:\\{1,8}r)?\\{1,8}n|\r*\n|\r+|[\v\f\u0085\u2028\u2029]/g;
+// What numberedPatch() or the diff puts in front of a line: `12: +`, `12:  `, `   -`, `+`, `-`.
+const LINE_START = /^\s*(?:\d+: ?)?[+-]?\s*/;
+// A comment sign, a string prefix and an opening quote in front of a key line.
+const KEY_OPEN = /^(?:(?:\/\/+|#+|\*+|>+)\s+)?(?:[bBrRfFuU]{1,2}(?=["'`]))?\\*["'`]?/;
+// What may follow a key line: spaces, a closing quote with `,` `;` `+` `)`, or a line continuation.
+const KEY_CLOSE = /^\s*(?:\\*["'`][\s,;+)\\]*|\\\s*)?$/;
+const EMPTY_LINE = /^(?:\/\/+|#+|\*+|>+)?\s*$/; // empty, or only a comment sign
+const KEY_HEADER = /^(?:Proc-Type|DEK-Info|Key-Info|Content-Domain):/;
+const ONLY_QUOTES = /^(?:[bBrRfFuU]{1,2}(?=["'`]))?[\s"'`+,\\]+$/; // the rest of `"...\n" +` after the line break
+// Lines of the prompt format, not of the file. They stay, and a key may go on after them. Git may copy a key line to
+// the end of a hunk header.
+const HUNK_LINE = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@ ?/;
+const CONTEXT_LINE = /^\[(?:unchanged lines from the head commit, context only|end context)\]$/;
+const LONG = 16; // a base64 word of this length next to a marker is always taken as key content
+
+/** End of the base64 words at the start of `s`, or -1. All but the last must be long; the last too, unless shortOk. */
+function keyWordsEnd(s, shortOk) {
+  const word = /([A-Za-z0-9+/]+={0,2})( *)/y;
+  let end = -1;
+  let m;
+  while ((m = word.exec(s)) !== null) {
+    // Lower-case letters only: an ordinary word such as `return`.
+    if (!/[^a-z]/.test(m[1]) || (m[1].length < LONG && !shortOk)) break;
+    end = m.index + m[1].length;
+    if (m[1].length < LONG) break;
+    shortOk = true; // the last line of a key is short
+  }
+  return end;
+}
+
+/**
+ * Tells what one piece next to a marker is: "blank", "quotes", "frame" (a line of the prompt format), "key" or "other".
+ * from and to give the part to hide. `last` means that the key ends (or begins) inside the piece.
+ */
+function keyPiece(raw, step, shortOk) {
+  // An invisible or a compatibility character must not end the key: redactToSent() normalizes only after this.
+  const s = normalize(raw);
+  const key = (from, to, last = false) =>
+    s === raw ? { kind: "key", from, to, last } : { kind: "key", from: LINE_START.exec(raw)[0].length, to: raw.length, last };
+  const hunk = HUNK_LINE.exec(s);
+  if (hunk) {
+    const from = hunk[0].length;
+    const end = keyWordsEnd(s.slice(from), shortOk);
+    const whole = end > 0 && KEY_CLOSE.test(s.slice(from + end));
+    return whole ? { ...key(from, from + end), kind: "frame", from: s === raw ? from : 0 } : { kind: "frame" };
+  }
+  if (CONTEXT_LINE.test(s)) return { kind: "frame" };
+  const lineStart = LINE_START.exec(s)[0].length;
+  const line = s.slice(lineStart);
+  if (EMPTY_LINE.test(line)) return { kind: "blank" };
+  if (ONLY_QUOTES.test(line)) return { kind: "quotes" };
+  if (KEY_HEADER.test(line)) return key(lineStart, s.length);
+  const open = KEY_OPEN.exec(line)[0].length;
+  const end = keyWordsEnd(line.slice(open), shortOk);
+  if (end > 0) {
+    const rest = line.slice(open + end);
+    if (KEY_CLOSE.test(rest)) return key(lineStart + open, lineStart + open + end);
+    // `MIIE...", other code`: the string ends here
+    if (step > 0 && /^\\*["'`]/.test(rest)) return key(lineStart + open, lineStart + open + end, true);
+  }
+  if (step < 0) {
+    // `const k = "MIIE...`: the string begins here
+    const quote = Math.max(s.lastIndexOf('"'), s.lastIndexOf("'"), s.lastIndexOf("`"));
+    const tail = s.slice(quote + 1);
+    if (quote >= 0 && keyWordsEnd(tail, false) === tail.length) return key(quote + 1, s.length, true);
+  }
+  return { kind: "other" };
+}
+
+/**
+ * Hides private keys. A block with both markers is hidden as a whole. When only one marker is visible, the key lines
+ * next to it are hidden up to the first line that is not key content; a marker with no key lines next to it stays.
+ * The middle of a key without either marker is not recognised: it looks like any other base64 data.
+ * Linear: every piece lies between two markers and is read for one of them only.
+ */
+function redactPrivateKeys(input, onHit) {
+  const pieces = []; // text pieces and markers; there is always a text piece, maybe empty, on both sides of a marker
+  let pos = 0;
+  for (const m of input.matchAll(KEY_SPLIT)) {
+    pieces.push({ start: pos, end: m.index });
+    pos = m.index + m[0].length;
+    if (m[1] || m[2]) pieces.push({ start: m.index, end: pos, marker: m[1] ? "begin" : "end" });
+  }
+  pieces.push({ start: pos, end: input.length });
+
+  // Key lines next to the marker at index i, as ranges. Ranges are joined, except over a line of the prompt format.
+  const nextTo = (i, step) => {
+    const ranges = [{ start: pieces[i].start, end: pieces[i].end }];
+    let found = false;
+    let joined = true;
+    let shortOk = true;
+    let skipped = false;
+    for (let j = i + step; j >= 0 && j < pieces.length && !pieces[j].marker; j += step) {
+      const { start, end } = pieces[j];
+      const raw = input.slice(start, end);
+      const sameLine = j === i + step;
+      const piece = keyPiece(raw, step, shortOk && !sameLine);
+      if (piece.kind === "other") {
+        // `"Zg==\n" +` above a quoted END marker: a short line is hidden only if a long key line comes before it.
+        if (step > 0 || found || skipped || keyPiece(raw, step, true).kind !== "key") break;
+        skipped = true;
+        continue;
+      }
+      // A short word is taken as key content only right after a key line or a marker that is alone on its line.
+      if (sameLine ? piece.kind !== "blank" : piece.kind === "blank") shortOk = false;
+      if (piece.kind === "frame") joined = false;
+      if (piece.to === undefined) continue;
+      found = true;
+      shortOk = true;
+      const range = { start: start + piece.from, end: start + piece.to };
+      if (joined) {
+        const near = ranges.at(-1);
+        near.start = Math.min(near.start, range.start);
+        near.end = Math.max(near.end, range.end);
+      } else ranges.push(range);
+      joined = piece.kind !== "frame";
+      if (piece.last) break;
+    }
+    if (!found) return [];
+    return step > 0 ? ranges : ranges.reverse();
+  };
+
+  const markers = pieces.flatMap((p, i) => (p.marker ? [i] : []));
+  let out = "";
+  let last = 0;
+  for (let k = 0; k < markers.length; k += 1) {
+    const i = markers[k];
+    let ranges;
+    if (pieces[i].marker === "end") ranges = nextTo(i, -1);
+    else if (k + 1 < markers.length && pieces[markers[k + 1]].marker === "end") {
+      k += 1;
+      ranges = [{ start: pieces[i].start, end: pieces[markers[k]].end }];
+    } else ranges = nextTo(i, 1);
+    if (ranges.length) onHit();
+    for (const r of ranges) {
+      out += input.slice(last, r.start) + KEY_LABEL;
+      last = r.end;
+    }
+  }
+  return out + input.slice(last);
+}
+
 /** @returns {{text: string, count: number}} */
 export function redact(text) {
   let count = 0;
-  let out = String(text);
+  let out = redactPrivateKeys(String(text), () => {
+    count += 1;
+  });
   for (const [re, label] of RULES) {
     out = out.replace(re, (...match) => {
       count += 1;
